@@ -26,14 +26,8 @@ if old_prompt not in source:
     raise SystemExit("Ancre SYSTEME_BASE introuvable : aucune modification appliquee.")
 source = source.replace(old_prompt, new_prompt, 1)
 
-old_builder = '''def _refaire_systeme(memoire_courante):
-    """Recompose la consigne systeme : personnalite + regles + memoire."""
-    global SYSTEME_COURANT
-    persona = personnalite.persona(
-        config.reglage("assistant.personnalite", personnalite.DEFAUT))
-    SYSTEME_COURANT = (persona + "\\n\\n" + SYSTEME_BASE
-                       + memoire.texte_pour_systeme(memoire_courante))'''
-
+start_builder = source.index("def _refaire_systeme(memoire_courante):")
+end_builder = source.index("\n\n# ---------------------------------------------------------------- HUD", start_builder)
 new_builder = '''def _identite_technique():
     """Expose au modele les providers reels lus depuis la configuration active."""
     mode = str(config.reglage("mode", "hybride") or "hybride").lower()
@@ -80,9 +74,10 @@ def _refaire_systeme(memoire_courante):
                        + "\\n\\n" + SYSTEME_BASE
                        + memoire.texte_pour_systeme(memoire_courante))'''
 
-if old_builder not in source:
+source = source[:start_builder] + new_builder + source[end_builder:]
+
+if start_builder < 0 or end_builder < start_builder:
     raise SystemExit("Ancre _refaire_systeme introuvable : aucune modification appliquee.")
-source = source.replace(old_builder, new_builder, 1)
 
 if source == original:
     raise SystemExit("Aucun changement applique.")
