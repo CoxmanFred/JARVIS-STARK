@@ -15,13 +15,18 @@ public partial class MainWindow : Window
     private const string OllamaUrl = "http://127.0.0.1:11434";
     private const string Model = "qwen3:8b";
     private readonly List<object> _history = new();
+    private readonly SpeechService _speech = new();
     private bool _busy;
 
     public MainWindow()
     {
         InitializeComponent();
         ModelText.Text = Model;
+        VoiceStatusText.Text = _speech.CloudConfigured
+            ? "Hybride : voix neuronale + secours local"
+            : $"Locale prête : {_speech.LocalVoiceDescription}";
         Loaded += async (_, _) => await CheckOllamaAsync();
+        Closed += (_, _) => _speech.Dispose();
     }
 
     private async Task CheckOllamaAsync()
@@ -37,7 +42,7 @@ public partial class MainWindow : Window
         {
             SetStatus(false, "CERVEAU IA HORS LIGNE");
             ConnectionText.Text = "Ollama : non détecté";
-            AddMessage("SYSTÈME", "Ollama n'est pas détecté sur ce PC. Installez Ollama puis téléchargez le modèle qwen3:8b avec la commande `ollama pull qwen3:8b`.", false);
+            AddMessage("SYSTÈME", "Ollama n'est pas détecté sur ce PC. Installez Ollama puis téléchargez le modèle qwen3:8b avec la commande ollama pull qwen3:8b.", false);
         }
     }
 
@@ -48,6 +53,21 @@ public partial class MainWindow : Window
     }
 
     private async void TestConnection_Click(object sender, RoutedEventArgs e) => await CheckOllamaAsync();
+
+    private async void TestVoice_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            VoiceStatusText.Text = "Test vocal en cours…";
+            var mode = await _speech.SpeakAsync("Bonjour. Je suis Jarvis, votre assistant personnel. Le système vocal est opérationnel.");
+            VoiceStatusText.Text = mode;
+        }
+        catch (Exception ex)
+        {
+            VoiceStatusText.Text = "Erreur vocale : " + ex.Message;
+            MessageBox.Show(ex.Message, "JARVIS – Test vocal", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
 
     private async void Send_Click(object sender, RoutedEventArgs e) => await SendPromptAsync();
 
@@ -79,11 +99,18 @@ public partial class MainWindow : Window
             var answer = json.RootElement.GetProperty("message").GetProperty("content").GetString() ?? "Je n'ai pas reçu de réponse.";
             _history.Add(new { role = "assistant", content = answer });
             AddMessage("JARVIS", answer.Trim(), false);
+
+            if (SpeakRepliesCheckBox.IsChecked == true)
+            {
+                VoiceStatusText.Text = "JARVIS parle…";
+                VoiceStatusText.Text = await _speech.SpeakAsync(answer.Trim());
+            }
+
             SetStatus(true, "SYSTÈME OPÉRATIONNEL");
         }
         catch (Exception ex)
         {
-            AddMessage("SYSTÈME", $"Impossible de joindre le modèle local. Vérifiez qu'Ollama fonctionne et que le modèle {Model} est installé. Détail : {ex.Message}", false);
+            AddMessage("SYSTÈME", $"Impossible de joindre Ollama ou de traiter la réponse. Vérifiez le serveur et le modèle {Model}. Détail : {ex.Message}", false);
             SetStatus(false, "CONNEXION IA INDISPONIBLE");
         }
         finally { _busy = false; }
@@ -100,5 +127,11 @@ public partial class MainWindow : Window
     }
 
     private void Browser_Click(object sender, RoutedEventArgs e) => Process.Start(new ProcessStartInfo("https://www.google.com") { UseShellExecute = true });
-    private void Settings_Click(object sender, RoutedEventArgs e) => MessageBox.Show("La configuration avancée sera ajoutée dans une prochaine version.\n\nServeur Ollama : " + OllamaUrl + "\nModèle : " + Model, "JARVIS – Configuration", MessageBoxButton.OK, MessageBoxImage.Information);
+
+    private void Settings_Click(object sender, RoutedEventArgs e) => MessageBox.Show(
+        "Serveur Ollama : " + OllamaUrl + "\nModèle : " + Model +
+        "\n\nVoix locale : " + _speech.LocalVoiceDescription +
+        "\nVoix neuronale Azure : " + (_speech.CloudConfigured ? "configurée" : "non configurée") +
+        "\n\nPour activer la voix neuronale, définissez les variables d'environnement JARVIS_AZURE_SPEECH_KEY et JARVIS_AZURE_SPEECH_REGION. La voix locale reste disponible sans Internet.",
+        "JARVIS – Configuration", MessageBoxButton.OK, MessageBoxImage.Information);
 }
