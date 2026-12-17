@@ -31,8 +31,18 @@ try {
         $configText = Get-Content $exampleFile -Raw
         $configText = [regex]::Replace($configText, '(?m)^mode:\s*.*$', 'mode: local', 1)
         $configText = $configText.Replace('  modele: "qwen3.5:4b"', '  modele: "qwen3:8b"')
-        Set-Content -Path $configFile -Value $configText -Encoding UTF8
+        [System.IO.File]::WriteAllText($configFile, $configText, (New-Object System.Text.UTF8Encoding($false)))
         Write-Host "Configuration locale créée : Ollama / qwen3:8b. Aucun secret cloud n'a été ajouté." -ForegroundColor Green
+    }
+    else {
+        # Windows PowerShell 5 ajoute un BOM en UTF-8 avec Set-Content.
+        # PyYAML peut refuser ce caractère lorsqu'il lit le texte en UTF-8.
+        $existingConfig = [System.IO.File]::ReadAllText($configFile)
+        if ($existingConfig.Length -gt 0 -and $existingConfig[0] -eq [char]0xFEFF) {
+            $existingConfig = $existingConfig.Substring(1)
+            [System.IO.File]::WriteAllText($configFile, $existingConfig, (New-Object System.Text.UTF8Encoding($false)))
+            Write-Host "Configuration réparée : marqueur UTF-8 BOM supprimé." -ForegroundColor Green
+        }
     }
 
     # Forcer uv à utiliser des dossiers locaux simples dans AppData et désactiver
