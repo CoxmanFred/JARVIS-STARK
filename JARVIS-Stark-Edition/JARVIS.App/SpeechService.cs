@@ -1,6 +1,6 @@
-using System.Globalization;
 using System.Speech.Synthesis;
 using System.Text;
+using System.Windows;
 using System.Windows.Media;
 
 namespace Jarvis;
@@ -43,11 +43,7 @@ public sealed class SpeechService : IDisposable
 
     public string LocalVoiceDescription
     {
-        get
-        {
-            try { return _local.Voice.Name; }
-            catch { return "Voix Windows par défaut"; }
-        }
+        get { try { return _local.Voice.Name; } catch { return "Voix Windows par défaut"; } }
     }
 
     public bool CloudConfigured =>
@@ -112,12 +108,11 @@ public sealed class SpeechService : IDisposable
                 _player.Play();
             });
 
-            // Allow playback to begin before deleting the temporary file.
-            await Task.Delay(250, cancellationToken);
+            // Allow the media player to load the local audio file.
+            await Task.Delay(500, cancellationToken);
         }
         finally
         {
-            // MediaPlayer may still be reading the file; schedule cleanup shortly afterward.
             _ = Task.Delay(TimeSpan.FromMinutes(2)).ContinueWith(_ =>
             {
                 try { File.Delete(tempFile); } catch { }
