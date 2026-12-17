@@ -1,0 +1,65 @@
+name: Construire JARVIS STARK pour Windows
+
+on:
+  push:
+    branches:
+      - integration-ultron-fr
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Récupérer le projet
+        uses: actions/checkout@v4
+      - name: Installer .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Compiler JARVIS (Windows x64)
+        shell: pwsh
+        run: dotnet publish "JARVIS-Stark-Edition/JARVIS.App/JARVIS.App.csproj" -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+      - name: Installer Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y
+      - name: Créer l'installateur
+        shell: pwsh
+        run: |
+          @'
+          [Setup]
+          AppId=JARVIS-Stark-Edition-Integration
+          AppName=JARVIS Stark Edition
+          AppVersion=0.3.1
+          DefaultDirName={localappdata}\Programs\JARVIS Stark Edition
+          DefaultGroupName=JARVIS Stark Edition
+          OutputDir=installer-out
+          OutputBaseFilename=JARVIS-STARK-Setup-x64
+          ArchitecturesInstallIn64BitMode=x64
+          PrivilegesRequired=lowest
+          Compression=lzma2
+          SolidCompression=yes
+          WizardStyle=modern
+          Uninstallable=yes
+
+          [Files]
+          Source: "publish\\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+
+          [Icons]
+          Name: "{group}\\JARVIS Stark Edition"; Filename: "{app}\\JARVIS.exe"
+          Name: "{autodesktop}\\JARVIS Stark Edition"; Filename: "{app}\\JARVIS.exe"
+
+          [Run]
+          Filename: "{app}\\JARVIS.exe"; Description: "Lancer JARVIS STARK"; Flags: postinstall nowait skipifsilent
+          '@ | Set-Content -Encoding UTF8 installer.iss
+          New-Item -ItemType Directory -Force installer-out | Out-Null
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "Échec de compilation Inno Setup." }
+      - name: Publier le fichier d'installation
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-STARK-Setup-x64
+          path: installer-out/JARVIS-STARK-Setup-x64.exe
+          retention-days: 30
