@@ -1,0 +1,13 @@
+JARVIS – STARK EDITION
+
+IMPORTANT : cette archive contient le PROJET SOURCE et les scripts de fabrication de l'installateur. Elle ne contient pas encore un Setup.exe compilé.
+
+Pour obtenir Setup.exe sans installer Git ni Python sur votre PC :
+1. Ouvrez README-FR.md.
+2. Suivez la section « Fabriquer l'installateur sans installer Git ».
+3. GitHub effectuera la compilation sur un ordinateur Windows distant.
+
+Après installation, il faudra installer et lancer Ollama puis télécharger le modèle :
+  ollama pull qwen3:8b
+
+Version actuelle : prototype texte connecté à Ollama. La voix, le mot d'activation et les commandes avancées ne sont pas encore implémentés.
