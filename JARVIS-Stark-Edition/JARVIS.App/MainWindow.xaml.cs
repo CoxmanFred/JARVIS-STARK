@@ -20,6 +20,7 @@ public partial class MainWindow : Window
     private readonly List<ChatMessage> _history;
     private readonly SpeechService _speech = new();
     private bool _busy;
+    private Process? _runtimeProcess;
 
     public MainWindow()
     {
@@ -226,6 +227,39 @@ public partial class MainWindow : Window
         var bubble = new Border { Background = user ? new SolidColorBrush(Color.FromRgb(15, 47, 70)) : new SolidColorBrush(Color.FromRgb(13, 33, 51)), BorderBrush = new SolidColorBrush(Color.FromRgb(28, 73, 103)), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(13), Margin = new Thickness(0, 0, 0, 10), Child = panel };
         ChatMessages.Children.Add(bubble);
         ChatScroll.ScrollToEnd();
+    }
+
+    private void StartRuntime_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (_runtimeProcess is { HasExited: false })
+            {
+                AddMessage("SYSTÈME", "Le moteur vocal complet est déjà lancé.", false);
+                return;
+            }
+
+            var launcher = Path.Combine(AppContext.BaseDirectory, "Start-JarvisRuntime.ps1");
+            if (!File.Exists(launcher))
+            {
+                AddMessage("SYSTÈME", "Le moteur complet n'est pas encore présent dans cette installation. Il sera disponible dans un installateur construit avec le sous-module source.", false);
+                return;
+            }
+
+            _runtimeProcess = Process.Start(new ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                Arguments = $"-NoProfile -ExecutionPolicy Bypass -File \\"{launcher}\\"",
+                WorkingDirectory = AppContext.BaseDirectory,
+                UseShellExecute = true
+            });
+
+            AddMessage("SYSTÈME", "Demande de démarrage du moteur vocal complet envoyée à Windows.", false);
+        }
+        catch (Exception ex)
+        {
+            AddMessage("SYSTÈME", "Impossible de démarrer le moteur vocal : " + ex.Message, false);
+        }
     }
 
     private void Browser_Click(object sender, RoutedEventArgs e) => Process.Start(new ProcessStartInfo("https://www.google.com") { UseShellExecute = true });
