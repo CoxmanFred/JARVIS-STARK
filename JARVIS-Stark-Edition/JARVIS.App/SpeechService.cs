@@ -1,0 +1,141 @@
+using System.Globalization;
+using System.Speech.Synthesis;
+using System.Text;
+using System.Windows.Media;
+
+namespace Jarvis;
+
+/// <summary>
+/// Hybrid French speech output:
+/// - Azure neural voice when credentials are configured and reachable.
+/// - Windows SAPI local voice as an offline fallback.
+/// Azure receives the response text only when cloud speech is available.
+/// </summary>
+public sealed class SpeechService : IDisposable
+{
+    private readonly SpeechSynthesizer _local = new();
+    private readonly MediaPlayer _player = new();
+    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(20) };
+    private readonly string? _azureKey = Environment.GetEnvironmentVariable("JARVIS_AZURE_SPEECH_KEY");
+    private readonly string? _azureRegion = Environment.GetEnvironmentVariable("JARVIS_AZURE_SPEECH_REGION");
+
+    public SpeechService()
+    {
+        try
+        {
+            var frenchVoices = _local.GetInstalledVoices()
+                .Where(v => v.Enabled && v.VoiceInfo.Culture.Name.StartsWith("fr", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            var maleFrench = frenchVoices.FirstOrDefault(v => v.VoiceInfo.Gender == VoiceGender.Male);
+            var selected = maleFrench ?? frenchVoices.FirstOrDefault();
+            if (selected is not null)
+                _local.SelectVoice(selected.VoiceInfo.Name);
+
+            _local.Rate = -1;
+            _local.Volume = 100;
+        }
+        catch
+        {
+            // Keep the Windows default voice if voice enumeration is restricted.
+        }
+    }
+
+    public string LocalVoiceDescription
+    {
+        get
+        {
+            try { return _local.Voice.Name; }
+            catch { return "Voix Windows par défaut"; }
+        }
+    }
+
+    public bool CloudConfigured =>
+        !string.IsNullOrWhiteSpace(_azureKey) &&
+        !string.IsNullOrWhiteSpace(_azureRegion);
+
+    public async Task<string> SpeakAsync(string text, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return "Aucun texte à lire.";
+
+        if (CloudConfigured)
+        {
+            try
+            {
+                await SpeakAzureAsync(text, cancellationToken);
+                return "Voix neuronale en ligne (Azure).";
+            }
+            catch
+            {
+                // A failed cloud call must never prevent offline speech.
+            }
+        }
+
+        await Task.Run(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            _local.Speak(text);
+        }, cancellationToken);
+
+        return "Voix locale Windows (hors ligne).";
+    }
+
+    private async Task SpeakAzureAsync(string text, CancellationToken cancellationToken)
+    {
+        var endpoint = $"https://{_azureRegion}.tts.speech.microsoft.com/cognitiveservices/v1";
+        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
+        request.Headers.Add("Ocp-Apim-Subscription-Key", _azureKey);
+        request.Headers.Add("X-Microsoft-OutputFormat", "audio-24khz-48kbitrate-mono-mp3");
+
+        var safeText = System.Security.SecurityElement.Escape(text) ?? string.Empty;
+        var ssml = $"""
+            <speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="fr-FR">
+              <voice name="fr-FR-HenriNeural">{safeText}</voice>
+            </speak>
+            """;
+
+        request.Content = new StringContent(ssml, Encoding.UTF8, "application/ssml+xml");
+        using var response = await _http.SendAsync(request, cancellationToken);
+        response.EnsureSuccessStatusCode();
+
+        var audio = await response.Content.ReadAsByteArrayAsync(cancellationToken);
+        var tempFile = Path.Combine(Path.GetTempPath(), $"jarvis-voice-{Guid.NewGuid():N}.mp3");
+        await File.WriteAllBytesAsync(tempFile, audio, cancellationToken);
+
+        try
+        {
+            await Application.Current.Dispatcher.InvokeAsync(() =>
+            {
+                _player.Stop();
+                _player.Open(new Uri(tempFile));
+                _player.Play();
+            });
+
+            // Allow playback to begin before deleting the temporary file.
+            await Task.Delay(250, cancellationToken);
+        }
+        finally
+        {
+            // MediaPlayer may still be reading the file; schedule cleanup shortly afterward.
+            _ = Task.Delay(TimeSpan.FromMinutes(2)).ContinueWith(_ =>
+            {
+                try { File.Delete(tempFile); } catch { }
+            }, TaskScheduler.Default);
+        }
+    }
+
+    public void Stop()
+    {
+        try { _local.SpeakAsyncCancelAll(); } catch { }
+        try { _player.Stop(); } catch { }
+    }
+
+    public void Dispose()
+    {
+        Stop();
+        _local.Dispose();
+        _player.Close();
+        _http.Dispose();
+    }
+}
