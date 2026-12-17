@@ -76,6 +76,7 @@ public sealed class SpeechService : IDisposable
         if (string.IsNullOrWhiteSpace(text))
             return "Aucun texte à lire.";
 
+        string? azureFailure = null;
         if (CloudConfigured)
         {
             try
@@ -83,10 +84,19 @@ public sealed class SpeechService : IDisposable
                 await SpeakAzureAsync(text, cancellationToken);
                 return "Voix neuronale en ligne (Azure – HenriNeural).";
             }
-            catch
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                // A failed cloud call must never prevent offline speech.
+                throw;
             }
+            catch (Exception ex)
+            {
+                // Keep offline speech available, but expose the actual Azure failure for diagnosis.
+                azureFailure = ex.Message;
+            }
+        }
+        else
+        {
+            azureFailure = "Aucune clé Azure chargée. Rouvre les paramètres et enregistre la clé.";
         }
 
         await Task.Run(() =>
@@ -95,7 +105,9 @@ public sealed class SpeechService : IDisposable
             _local.Speak(text);
         }, cancellationToken);
 
-        return "Voix locale Windows (hors ligne).";
+        return string.IsNullOrWhiteSpace(azureFailure)
+            ? "Voix locale Windows (hors ligne)."
+            : $"Voix locale Windows (secours) — Échec Azure : {azureFailure}";
     }
 
     private async Task SpeakAzureAsync(string text, CancellationToken cancellationToken)
@@ -116,7 +128,13 @@ public sealed class SpeechService : IDisposable
 
         request.Content = new StringContent(ssml, Encoding.UTF8, "application/ssml+xml");
         using var response = await _http.SendAsync(request, cancellationToken);
-        response.EnsureSuccessStatusCode();
+        if (!response.IsSuccessStatusCode)
+        {
+            var details = await response.Content.ReadAsStringAsync(cancellationToken);
+            if (details.Length > 300) details = details[..300];
+            throw new HttpRequestException(
+                $"HTTP {(int)response.StatusCode} ({response.ReasonPhrase}). {details}".Trim());
+        }
 
         var audio = await response.Content.ReadAsByteArrayAsync(cancellationToken);
         var tempFile = Path.Combine(Path.GetTempPath(), $"jarvis-voice-{Guid.NewGuid():N}.mp3");
