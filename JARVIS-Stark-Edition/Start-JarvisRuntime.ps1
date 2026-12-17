@@ -35,10 +35,24 @@ try {
         Write-Host "Configuration locale créée : Ollama / qwen3:8b. Aucun secret cloud n'a été ajouté." -ForegroundColor Green
     }
 
+    # Forcer uv à utiliser des dossiers locaux simples dans AppData et désactiver
+    # la création des liens d'exécutables Python (erreur Windows os error 448).
+    $uvRoot = Join-Path $env:LOCALAPPDATA "JARVIS\\uv"
+    $uvCache = Join-Path $uvRoot "cache"
+    $uvPython = Join-Path $uvRoot "python"
+    $uvPythonBin = Join-Path $uvRoot "python-bin"
+    New-Item -ItemType Directory -Force $uvCache, $uvPython, $uvPythonBin | Out-Null
+    $env:UV_CACHE_DIR = $uvCache
+    $env:UV_PYTHON_CACHE_DIR = (Join-Path $uvRoot "python-cache")
+    $env:UV_PYTHON_INSTALL_DIR = $uvPython
+    $env:UV_PYTHON_BIN_DIR = $uvPythonBin
+    $env:UV_PYTHON_INSTALL_BIN = "0"
+    $env:UV_LINK_MODE = "copy"
+
     Push-Location $runtime
     try {
-        Write-Host "Synchronisation des dépendances Python (premier lancement potentiellement long)..." -ForegroundColor Yellow
-        & $uv.Source sync --locked
+        Write-Host "Synchronisation des dépendances Python dans les dossiers locaux JARVIS..." -ForegroundColor Yellow
+        & $uv.Source sync --locked --link-mode copy
         if ($LASTEXITCODE -ne 0) {
             throw "uv sync a échoué (code $LASTEXITCODE). Consulte le journal : $logFile"
         }
