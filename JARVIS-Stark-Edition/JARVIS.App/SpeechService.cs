@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Media;
 using Microsoft.CognitiveServices.Speech;
 using Microsoft.CognitiveServices.Speech.Audio;
+using SpeechSynthesizer = System.Speech.Synthesis.SpeechSynthesizer;
 
 namespace Jarvis;
 
