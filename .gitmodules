@@ -1,0 +1,3 @@
+[submodule "upstream/jarvis-assistant-vocal"]
+	path = upstream/jarvis-assistant-vocal
+	url = https://github.com/sosoj92/jarvis-assistant-vocal.git
