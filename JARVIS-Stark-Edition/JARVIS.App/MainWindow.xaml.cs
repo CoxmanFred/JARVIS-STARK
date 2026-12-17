@@ -128,10 +128,14 @@ public partial class MainWindow : Window
 
     private void Browser_Click(object sender, RoutedEventArgs e) => Process.Start(new ProcessStartInfo("https://www.google.com") { UseShellExecute = true });
 
-    private void Settings_Click(object sender, RoutedEventArgs e) => MessageBox.Show(
-        "Serveur Ollama : " + OllamaUrl + "\nModèle : " + Model +
-        "\n\nVoix locale : " + _speech.LocalVoiceDescription +
-        "\nVoix neuronale Azure : " + (_speech.CloudConfigured ? "configurée" : "non configurée") +
-        "\n\nPour activer la voix neuronale, définissez les variables d'environnement JARVIS_AZURE_SPEECH_KEY et JARVIS_AZURE_SPEECH_REGION. La voix locale reste disponible sans Internet.",
-        "JARVIS – Configuration", MessageBoxButton.OK, MessageBoxImage.Information);
+    private void Settings_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SpeechSettingsWindow(_speech) { Owner = this };
+        if (dialog.ShowDialog() == true)
+        {
+            VoiceStatusText.Text = _speech.CloudConfigured
+                ? "Hybride prêt : Azure HenriNeural + secours local Windows"
+                : $"Locale prête : {_speech.LocalVoiceDescription}";
+        }
+    }
 }
