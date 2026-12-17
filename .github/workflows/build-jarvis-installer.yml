@@ -31,6 +31,8 @@ jobs:
           New-Item -ItemType Directory -Force "publish/assistant-runtime" | Out-Null
           Copy-Item "upstream/jarvis-assistant-vocal/*" "publish/assistant-runtime" -Recurse -Force
           Copy-Item "JARVIS-Stark-Edition/Start-JarvisRuntime.ps1" "publish/Start-JarvisRuntime.ps1" -Force
+          Copy-Item "JARVIS-Stark-Edition/Diagnose-Jarvis.ps1" "publish/Diagnose-Jarvis.ps1" -Force
+          Copy-Item "JARVIS-Stark-Edition/diagnostic_jarvis.py" "publish/assistant-runtime/diagnostic_jarvis.py" -Force
       - name: Appliquer l'intégration fonctionnelle JARVIS
         shell: pwsh
         run: |
