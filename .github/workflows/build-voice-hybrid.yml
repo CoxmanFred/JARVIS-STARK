@@ -1,0 +1,67 @@
+name: Build JARVIS hybrid voice installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - voice-hybrid
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish JARVIS x64
+        shell: pwsh
+        run: |
+          dotnet publish "JARVIS-Stark-Edition/JARVIS.App/JARVIS.App.csproj" -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y
+        shell: pwsh
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          @'
+          [Setup]
+          AppId=JARVIS-Stark-Edition
+          AppName=JARVIS Stark Edition
+          AppVersion=0.2.0
+          DefaultDirName={autopf}\JARVIS Stark Edition
+          DefaultGroupName=JARVIS Stark Edition
+          OutputDir=installer-out
+          OutputBaseFilename=JARVIS-Stark-Voice-Hybrid-Setup-x64
+          ArchitecturesInstallIn64BitMode=x64
+          PrivilegesRequired=admin
+          Compression=lzma2
+          SolidCompression=yes
+          WizardStyle=modern
+
+          [Files]
+          Source: "publish\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+
+          [Icons]
+          Name: "{group}\JARVIS Stark Edition"; Filename: "{app}\JARVIS.exe"
+          Name: "{autodesktop}\JARVIS Stark Edition"; Filename: "{app}\JARVIS.exe"
+
+          [Run]
+          Filename: "{app}\JARVIS.exe"; Description: "Lancer JARVIS"; Flags: postinstall nowait skipifsilent
+          '@ | Set-Content installer.iss
+
+          New-Item -ItemType Directory -Force installer-out | Out-Null
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "Échec de compilation Inno Setup." }
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-Stark-Voice-Hybrid-Setup-x64
+          path: installer-out/JARVIS-Stark-Voice-Hybrid-Setup-x64.exe
