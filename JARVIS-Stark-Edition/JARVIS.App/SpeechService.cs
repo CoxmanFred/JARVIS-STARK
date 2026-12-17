@@ -8,21 +8,23 @@ using System.Windows.Media;
 namespace Jarvis;
 
 /// <summary>
-/// Hybrid French speech output:
-/// - Azure neural voice when credentials are configured and reachable.
-/// - Windows SAPI local voice as an offline fallback.
-/// Azure receives the response text only when cloud speech is available.
+/// Hybrid French speech output: Azure neural speech online, Windows SAPI offline.
+/// Azure credentials are stored encrypted for the current Windows user with DPAPI.
 /// </summary>
 public sealed class SpeechService : IDisposable
 {
     private readonly SpeechSynthesizer _local = new();
     private readonly MediaPlayer _player = new();
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(20) };
-    private readonly string? _azureKey = Environment.GetEnvironmentVariable("JARVIS_AZURE_SPEECH_KEY");
-    private readonly string? _azureRegion = Environment.GetEnvironmentVariable("JARVIS_AZURE_SPEECH_REGION");
+    private string? _azureKey;
+    private string _azureRegion = "francecentral";
 
     public SpeechService()
     {
+        var saved = SpeechSettingsStore.Load();
+        _azureKey = saved?.AzureKey ?? Environment.GetEnvironmentVariable("JARVIS_AZURE_SPEECH_KEY");
+        _azureRegion = saved?.AzureRegion ?? Environment.GetEnvironmentVariable("JARVIS_AZURE_SPEECH_REGION") ?? "francecentral";
+
         try
         {
             var frenchVoices = _local.GetInstalledVoices()
@@ -34,7 +36,7 @@ public sealed class SpeechService : IDisposable
             if (selected is not null)
                 _local.SelectVoice(selected.VoiceInfo.Name);
 
-            _local.Rate = -1;
+            _local.Rate = -2;
             _local.Volume = 100;
         }
         catch
@@ -48,9 +50,26 @@ public sealed class SpeechService : IDisposable
         get { try { return _local.Voice.Name; } catch { return "Voix Windows par défaut"; } }
     }
 
+    public string AzureRegion => _azureRegion;
+
     public bool CloudConfigured =>
         !string.IsNullOrWhiteSpace(_azureKey) &&
         !string.IsNullOrWhiteSpace(_azureRegion);
+
+    public void ConfigureAzure(string key, string region)
+    {
+        var normalizedRegion = region.Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(normalizedRegion))
+            throw new ArgumentException("Indique la région Azure, par exemple francecentral.", nameof(region));
+
+        var effectiveKey = string.IsNullOrWhiteSpace(key) ? _azureKey : key.Trim();
+        if (string.IsNullOrWhiteSpace(effectiveKey))
+            throw new ArgumentException("La clé Azure est obligatoire lors de la première configuration.", nameof(key));
+
+        _azureKey = effectiveKey;
+        _azureRegion = normalizedRegion;
+        SpeechSettingsStore.Save(new SpeechSettings(_azureKey, _azureRegion));
+    }
 
     public async Task<string> SpeakAsync(string text, CancellationToken cancellationToken = default)
     {
@@ -62,7 +81,7 @@ public sealed class SpeechService : IDisposable
             try
             {
                 await SpeakAzureAsync(text, cancellationToken);
-                return "Voix neuronale en ligne (Azure).";
+                return "Voix neuronale en ligne (Azure – HenriNeural).";
             }
             catch
             {
@@ -89,7 +108,9 @@ public sealed class SpeechService : IDisposable
         var safeText = System.Security.SecurityElement.Escape(text) ?? string.Empty;
         var ssml = $"""
             <speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="fr-FR">
-              <voice name="fr-FR-HenriNeural">{safeText}</voice>
+              <voice name="fr-FR-HenriNeural">
+                <prosody rate="-5%" pitch="-1st">{safeText}</prosody>
+              </voice>
             </speak>
             """;
 
