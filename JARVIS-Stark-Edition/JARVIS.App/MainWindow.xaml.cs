@@ -16,13 +16,15 @@ public partial class MainWindow : Window
     private const string OllamaUrl = "http://127.0.0.1:11434";
     private const string Model = "qwen3:8b";
     private const string VisionModel = "qwen2.5vl:3b";
-    private readonly List<object> _history = new();
+    private readonly PersistentMemoryService _memory = new();
+    private readonly List<ChatMessage> _history;
     private readonly SpeechService _speech = new();
     private bool _busy;
 
     public MainWindow()
     {
         InitializeComponent();
+        _history = _memory.Load();
         ModelText.Text = Model;
         VoiceStatusText.Text = _speech.CloudConfigured ? "Hybride : voix neuronale + secours local" : $"Locale prête : {_speech.LocalVoiceDescription}";
         Loaded += async (_, _) => await CheckOllamaAsync();
@@ -126,7 +128,8 @@ public partial class MainWindow : Window
             using var json = await JsonDocument.ParseAsync(stream);
             var answer = json.RootElement.GetProperty("message").GetProperty("content").GetString() ?? "Je n'ai pas pu interpréter la capture.";
             AddMessage("JARVIS • VISION", answer.Trim(), false);
-            _history.Add(new { role = "user", content = "Voici l'analyse de la capture actuelle de mon écran : " + answer.Trim() });
+            _history.Add(new ChatMessage("user", "Voici l'analyse de la capture actuelle de mon écran : " + answer.Trim()));
+            _memory.Save(_history);
             VisionStatusText.Text = $"Vision prête : {VisionModel}";
             SetStatus(true, "SYSTÈME OPÉRATIONNEL");
             if (SpeakRepliesCheckBox.IsChecked == true)
@@ -188,7 +191,8 @@ public partial class MainWindow : Window
         if (prompt.Length == 0 || _busy) return;
         PromptBox.Clear();
         AddMessage("VOUS", prompt, true);
-        _history.Add(new { role = "user", content = prompt });
+        _history.Add(new ChatMessage("user", prompt));
+        _memory.Save(_history);
         _busy = true;
         SetStatus(false, "JARVIS RÉFLÉCHIT…");
         try
@@ -199,7 +203,8 @@ public partial class MainWindow : Window
             await using var stream = await response.Content.ReadAsStreamAsync();
             using var json = await JsonDocument.ParseAsync(stream);
             var answer = json.RootElement.GetProperty("message").GetProperty("content").GetString() ?? "Je n'ai pas reçu de réponse.";
-            _history.Add(new { role = "assistant", content = answer });
+            _history.Add(new ChatMessage("assistant", answer));
+            _memory.Save(_history);
             AddMessage("JARVIS", answer.Trim(), false);
             if (SpeakRepliesCheckBox.IsChecked == true)
                 VoiceStatusText.Text = await _speech.SpeakAsync(answer.Trim());
