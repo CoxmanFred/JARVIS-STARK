@@ -69,6 +69,43 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void Listen_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+
+        ListenButton.IsEnabled = false;
+        ListenButton.Content = "Écoute…";
+        RecognitionStatusText.Text = "Je vous écoute…";
+        try
+        {
+            var recognized = await _speech.RecognizeOnceAsync();
+            if (string.IsNullOrWhiteSpace(recognized))
+            {
+                RecognitionStatusText.Text = "Aucune parole détectée";
+                AddMessage("SYSTÈME", "Je n'ai pas détecté de phrase. Réessayez en parlant distinctement près du microphone.", false);
+                return;
+            }
+
+            RecognitionStatusText.Text = "Compris : " + recognized;
+            PromptBox.Text = recognized;
+            await SendPromptAsync();
+        }
+        catch (Exception ex)
+        {
+            RecognitionStatusText.Text = "Reconnaissance indisponible";
+            MessageBox.Show(
+                "Impossible d'utiliser le microphone ou le service Azure Speech. Vérifiez l'autorisation du microphone dans Windows et votre connexion Internet.\n\nDétail : " + ex.Message,
+                "JARVIS – Reconnaissance vocale",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+        finally
+        {
+            ListenButton.IsEnabled = true;
+            ListenButton.Content = "Écouter 🎙";
+        }
+    }
+
     private async void Send_Click(object sender, RoutedEventArgs e) => await SendPromptAsync();
 
     private async void PromptBox_KeyDown(object sender, KeyEventArgs e)
