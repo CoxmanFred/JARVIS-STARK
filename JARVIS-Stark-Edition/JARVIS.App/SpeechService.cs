@@ -1,3 +1,4 @@
+using System.Net.Http;
 using System.Speech.Synthesis;
 using System.Text;
 using System.Windows;
@@ -108,7 +109,6 @@ public sealed class SpeechService : IDisposable
                 _player.Play();
             });
 
-            // Allow the media player to load the local audio file.
             await Task.Delay(500, cancellationToken);
         }
         finally
