@@ -2,6 +2,7 @@ using System.IO;
 using System.Net.Http;
 using System.Speech.Synthesis;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Media;
 using Microsoft.CognitiveServices.Speech;
@@ -79,12 +80,17 @@ public sealed class SpeechService : IDisposable
         if (string.IsNullOrWhiteSpace(text))
             return "Aucun texte à lire.";
 
+        // Keep the full response in the chat, but speak a clean version.
+        var speechText = PrepareForSpeech(text);
+        if (string.IsNullOrWhiteSpace(speechText))
+            return "Aucun texte lisible à prononcer.";
+
         string? azureFailure = null;
         if (CloudConfigured)
         {
             try
             {
-                await SpeakAzureAsync(text, cancellationToken);
+                await SpeakAzureAsync(speechText, cancellationToken);
                 return "Voix neuronale en ligne (Azure – HenriNeural).";
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -105,12 +111,36 @@ public sealed class SpeechService : IDisposable
         await Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            _local.Speak(text);
+            _local.Speak(speechText);
         }, cancellationToken);
 
         return string.IsNullOrWhiteSpace(azureFailure)
             ? "Voix locale Windows (hors ligne)."
             : $"Voix locale Windows (secours) — Échec Azure : {azureFailure}";
+    }
+
+
+    private static string PrepareForSpeech(string text)
+    {
+        var result = text;
+        result = Regex.Replace(result, @"\\x60{3}[\\s\\S]*?\\x60{3}", " ", RegexOptions.CultureInvariant);
+        result = Regex.Replace(result, @"\\x60([^\\x60]*)\\x60", "$1", RegexOptions.CultureInvariant);
+        result = Regex.Replace(result, @"!\\[([^\\]]*)\\]\\([^)]*\\)", "$1", RegexOptions.CultureInvariant);
+        result = Regex.Replace(result, @"\\[([^\\]]+)\\]\\(([^)]+)\\)", "$1", RegexOptions.CultureInvariant);
+        result = Regex.Replace(result, @"^\\s{0,3}#{1,6}\\s*", "", RegexOptions.Multiline | RegexOptions.CultureInvariant);
+        result = Regex.Replace(result, @"^\\s*>\\s?", "", RegexOptions.Multiline | RegexOptions.CultureInvariant);
+        result = Regex.Replace(result, @"^\\s*(?:[-*+]\\s+|\\d+[.)]\\s+)", "", RegexOptions.Multiline | RegexOptions.CultureInvariant);
+        result = Regex.Replace(result, @"\\*\\*(.*?)\\*\\*|__(.*?)__", "$1$2", RegexOptions.Singleline | RegexOptions.CultureInvariant);
+        result = Regex.Replace(result, @"~~(.*?)~~", "$1", RegexOptions.Singleline | RegexOptions.CultureInvariant);
+        result = Regex.Replace(result, @"(?<!\\*)\\*(?!\\s)(.+?)(?<!\\s)\\*(?!\\*)|(?<!_)_(?!\\s)(.+?)(?<!\\s)_(?!_)", "$1$2", RegexOptions.Singleline | RegexOptions.CultureInvariant);
+        result = Regex.Replace(result, @"(?m)^\\s*\\|?\\s*:?-{3,}:?\\s*(?:\\|\\s*:?-{3,}:?\\s*)+\\|?\\s*$", " ", RegexOptions.CultureInvariant);
+        result = result.Replace("|", " ");
+        result = Regex.Replace(result, @"[\\uD83C-\\uDBFF][\\uDC00-\\uDFFF]|[\\u2600-\\u27BF]|[\\uFE0E\\uFE0F\\u200D]", " ", RegexOptions.CultureInvariant);
+        result = Regex.Replace(result, @"[*_~#]+", " ", RegexOptions.CultureInvariant);
+        result = Regex.Replace(result, @"[ \\t]{2,}", " ", RegexOptions.CultureInvariant);
+        result = Regex.Replace(result, @"\\s*\\n\\s*", ". ", RegexOptions.CultureInvariant);
+        result = Regex.Replace(result, @"(?:\\.\\s*){2,}", ". ", RegexOptions.CultureInvariant);
+        return result.Trim();
     }
 
     public async Task<string?> RecognizeOnceAsync(CancellationToken cancellationToken = default)
