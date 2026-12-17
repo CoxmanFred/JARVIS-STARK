@@ -4,6 +4,8 @@ using System.Speech.Synthesis;
 using System.Text;
 using System.Windows;
 using System.Windows.Media;
+using Microsoft.CognitiveServices.Speech;
+using Microsoft.CognitiveServices.Speech.Audio;
 
 namespace Jarvis;
 
@@ -108,6 +110,30 @@ public sealed class SpeechService : IDisposable
         return string.IsNullOrWhiteSpace(azureFailure)
             ? "Voix locale Windows (hors ligne)."
             : $"Voix locale Windows (secours) — Échec Azure : {azureFailure}";
+    }
+
+    public async Task<string?> RecognizeOnceAsync(CancellationToken cancellationToken = default)
+    {
+        if (!CloudConfigured)
+            throw new InvalidOperationException("La reconnaissance vocale nécessite une clé Azure Speech enregistrée.");
+
+        var config = SpeechConfig.FromSubscription(_azureKey!, _azureRegion);
+        config.SpeechRecognitionLanguage = "fr-FR";
+
+        using var audio = AudioConfig.FromDefaultMicrophoneInput();
+        using var recognizer = new SpeechRecognizer(config, audio);
+        var result = await recognizer.RecognizeOnceAsync().WaitAsync(cancellationToken);
+
+        return result.Reason switch
+        {
+            ResultReason.RecognizedSpeech => result.Text,
+            ResultReason.NoMatch => null,
+            ResultReason.Canceled => throw new InvalidOperationException(
+                CancellationDetails.FromResult(result).ErrorDetails is { Length: > 0 } details
+                    ? details
+                    : "La reconnaissance vocale Azure a été annulée."),
+            _ => throw new InvalidOperationException($"Résultat vocal inattendu : {result.Reason}.")
+        };
     }
 
     private async Task SpeakAzureAsync(string text, CancellationToken cancellationToken)
