@@ -122,7 +122,7 @@ public sealed class SpeechService : IDisposable
         var ssml = $"""
             <speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="fr-FR">
               <voice name="fr-FR-HenriNeural">
-                <prosody rate="-5%" pitch="-1st">{safeText}</prosody>
+                <prosody rate="-2%" pitch="0st">{safeText}</prosody>
               </voice>
             </speak>
             """;
