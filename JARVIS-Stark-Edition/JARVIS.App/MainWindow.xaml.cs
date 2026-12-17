@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -113,7 +114,6 @@ public partial class MainWindow : Window
             var imageBase64 = await Task.Run(ScreenVisionService.CapturePrimaryScreenAsJpegBase64);
             VisionStatusText.Text = "JARVIS analyse votre écran localement…";
             const string question = "Décris précisément ce qui est visible à l'écran. Identifie les fenêtres, applications, textes lisibles et éléments importants. Si une information est illisible, indique-le sans l'inventer. Réponds en français.";
-            AddMessage("VOUS", "Analyse de mon écran (capture déclenchée manuellement).", true);
             var payload = new
             {
                 model = VisionModel,
