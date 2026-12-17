@@ -60,12 +60,12 @@ new_builder = '''def _identite_technique():
         voix = "ElevenLabs (repli Windows si indisponible)"
 
     return (
-        "IDENTITE TECHNIQUE — CONFIGURATION ACTIVE :\\\\n"
-        f"- Mode : {mode}.\\\\n"
-        f"- Moteur conversationnel : {fournisseur}.\\\\n"
-        f"- Modele conversationnel : {modele}.\\\\n"
-        "- Reconnaissance vocale : faster-whisper local (si charge avec succes).\\\\n"
-        f"- Synthese vocale configuree : {voix}.\\\\n"
+        "IDENTITE TECHNIQUE — CONFIGURATION ACTIVE :\\n"
+        f"- Mode : {mode}.\\n"
+        f"- Moteur conversationnel : {fournisseur}.\\n"
+        f"- Modele conversationnel : {modele}.\\n"
+        "- Reconnaissance vocale : faster-whisper local (si charge avec succes).\\n"
+        f"- Synthese vocale configuree : {voix}.\\n"
         "Ces informations proviennent de config.yaml. Si une integration est indisponible, "
         "dis-le clairement ; ne pretends pas qu'elle fonctionne."
     )
