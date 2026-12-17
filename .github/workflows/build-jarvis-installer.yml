@@ -67,8 +67,8 @@ jobs:
           Name: "{group}\\JARVIS Stark Edition"; Filename: "{app}\\JARVIS.exe"
           Name: "{autodesktop}\\JARVIS Stark Edition"; Filename: "{app}\\JARVIS.exe"
 
-          [Run]
-          Filename: "{app}\\JARVIS.exe"; Description: "Lancer JARVIS STARK"; Flags: postinstall nowait skipifsilent
+          ; JARVIS n'est pas lancé depuis Setup : cela évite de transmettre
+          ; RedirectionGuard au processus et à ses enfants (uv/Python).
           '@ | Set-Content -Encoding UTF8 installer.iss
           New-Item -ItemType Directory -Force installer-out | Out-Null
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
