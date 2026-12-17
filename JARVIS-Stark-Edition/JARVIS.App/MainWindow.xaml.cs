@@ -249,7 +249,7 @@ public partial class MainWindow : Window
             _runtimeProcess = Process.Start(new ProcessStartInfo
             {
                 FileName = "powershell.exe",
-                Arguments = $"-NoProfile -ExecutionPolicy Bypass -File \\"{launcher}\\"",
+                Arguments = $"-NoProfile -ExecutionPolicy Bypass -File \"{launcher}\"",
                 WorkingDirectory = AppContext.BaseDirectory,
                 UseShellExecute = true
             });
