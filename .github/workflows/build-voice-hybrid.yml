@@ -1,4 +1,5 @@
 name: Build JARVIS hybrid voice installer
+# Build includes the in-app Azure Speech settings and DPAPI-protected credentials.
 
 on:
   workflow_dispatch:
