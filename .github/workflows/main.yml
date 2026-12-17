@@ -1,0 +1,84 @@
+
+name: Build JARVIS Windows installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Download JARVIS source
+        uses: actions/checkout@v4
+
+      - name: Install .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Find JARVIS project
+        id: project
+        shell: pwsh
+        run: |
+          $project = Get-ChildItem -Path . -Filter *.csproj -Recurse |
+            Select-Object -First 1
+
+          if (-not $project) {
+            throw "Aucun fichier .csproj trouvé dans le dépôt."
+          }
+
+          "path=$($project.FullName)" >> $env:GITHUB_OUTPUT
+          "name=$($project.BaseName)" >> $env:GITHUB_OUTPUT
+
+      - name: Publish Windows application
+        shell: pwsh
+        run: |
+          dotnet publish "${{ steps.project.outputs.path }}" `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -o publish
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup -y
+
+      - name: Create Windows installer
+        shell: pwsh
+        run: |
+          $app = "${{ steps.project.outputs.name }}"
+          $iss = @"
+          [Setup]
+          AppId=JARVIS-Stark-Edition
+          AppName=JARVIS Stark Edition
+          AppVersion=1.0.0
+          DefaultDirName={autopf}\JARVIS Stark Edition
+          DefaultGroupName=JARVIS Stark Edition
+          OutputDir=installer
+          OutputBaseFilename=JARVIS-Stark-Installer
+          ArchitecturesInstallIn64BitMode=x64
+          PrivilegesRequired=admin
+
+          [Files]
+          Source: "publish\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+
+          [Icons]
+          Name: "{group}\JARVIS Stark Edition"; Filename: "{app}\$app.exe"
+          Name: "{autodesktop}\JARVIS Stark Edition"; Filename: "{app}\$app.exe"
+
+          "@
+
+          New-Item -ItemType Directory -Force installer | Out-Null
+          Set-Content -Path installer.iss -Value $iss
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-Windows-Installer
+          path: installer/JARVIS-Stark-Installer.exe
