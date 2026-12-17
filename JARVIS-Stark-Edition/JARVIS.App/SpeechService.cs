@@ -116,6 +116,7 @@ public sealed class SpeechService : IDisposable
         using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
         request.Headers.Add("Ocp-Apim-Subscription-Key", _azureKey);
         request.Headers.Add("X-Microsoft-OutputFormat", "audio-24khz-48kbitrate-mono-mp3");
+        request.Headers.UserAgent.ParseAdd("JARVIS-Stark-Edition/0.2.0");
 
         var safeText = System.Security.SecurityElement.Escape(text) ?? string.Empty;
         var ssml = $"""
