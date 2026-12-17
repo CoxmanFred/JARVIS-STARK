@@ -1,28 +1,71 @@
 $ErrorActionPreference = "Stop"
+
 $runtime = Join-Path $PSScriptRoot "assistant-runtime"
 $entry = Join-Path $runtime "jarvis14.py"
+$logDirectory = Join-Path $env:LOCALAPPDATA "JARVIS\logs"
+$logFile = Join-Path $logDirectory "runtime-startup.log"
 
-if (!(Test-Path $entry)) {
-    throw "Le moteur vocal Jarvis source est introuvable : $entry"
-}
+New-Item -ItemType Directory -Force $logDirectory | Out-Null
+Start-Transcript -Path $logFile -Append | Out-Null
 
-$uv = Get-Command uv -ErrorAction SilentlyContinue
-if (!$uv) {
-    throw "uv n'est pas installé. Installe-le avec : winget install --id astral-sh.uv -e"
-}
-
-Push-Location $runtime
 try {
-    if (!(Test-Path ".venv")) {
-        Write-Host "Préparation du moteur Jarvis et de ses dépendances Python 3.13..."
-        & $uv.Source sync
-        if ($LASTEXITCODE -ne 0) { throw "Échec de l'installation des dépendances Python." }
+    Write-Host "=== JARVIS STARK - moteur vocal complet ===" -ForegroundColor Cyan
+
+    if (!(Test-Path $entry)) {
+        throw "Le moteur vocal Jarvis est introuvable : $entry. Réinstalle JARVIS STARK avec le dernier installateur."
     }
 
-    Write-Host "Démarrage du moteur vocal Jarvis..."
-    & $uv.Source run python jarvis14.py
-    if ($LASTEXITCODE -ne 0) { throw "Le moteur vocal s'est arrêté avec le code $LASTEXITCODE." }
+    $uv = Get-Command uv -ErrorAction SilentlyContinue
+    if (!$uv) {
+        throw "uv n'est pas installé. Ouvre un terminal puis exécute : winget install --id astral-sh.uv -e ; ferme et rouvre ta session Windows, puis relance JARVIS."
+    }
+
+    # Première installation : créer une configuration locale sans écraser celle de l'utilisateur.
+    $configFile = Join-Path $runtime "config.yaml"
+    $exampleFile = Join-Path $runtime "config.example.yaml"
+    if (!(Test-Path $configFile)) {
+        if (!(Test-Path $exampleFile)) {
+            throw "Le fichier config.example.yaml est absent du moteur embarqué."
+        }
+
+        $configText = Get-Content $exampleFile -Raw
+        $configText = [regex]::Replace($configText, '(?m)^mode:\s*.*$', 'mode: local', 1)
+        $configText = $configText.Replace('  modele: "qwen3.5:4b"', '  modele: "qwen3:8b"')
+        Set-Content -Path $configFile -Value $configText -Encoding UTF8
+        Write-Host "Configuration locale créée : Ollama / qwen3:8b. Aucun secret cloud n'a été ajouté." -ForegroundColor Green
+    }
+
+    Push-Location $runtime
+    try {
+        Write-Host "Synchronisation des dépendances Python (premier lancement potentiellement long)..." -ForegroundColor Yellow
+        & $uv.Source sync --locked
+        if ($LASTEXITCODE -ne 0) {
+            throw "uv sync a échoué (code $LASTEXITCODE). Consulte le journal : $logFile"
+        }
+
+        Write-Host "Vérification de l'installation..." -ForegroundColor Yellow
+        & $uv.Source run python scripts/doctor.py
+        if ($LASTEXITCODE -ne 0) {
+            Write-Warning "Le diagnostic a signalé un problème. Le démarrage va tout de même être tenté."
+        }
+
+        Write-Host "Démarrage de Jarvis. Le HUD doit s'ouvrir sur http://127.0.0.1:8770/" -ForegroundColor Green
+        & $uv.Source run python jarvis14.py
+        if ($LASTEXITCODE -ne 0) {
+            throw "Le moteur vocal s'est arrêté avec le code $LASTEXITCODE. Consulte le journal : $logFile"
+        }
+    }
+    finally {
+        Pop-Location
+    }
+}
+catch {
+    Write-Host ""
+    Write-Host "ERREUR AU DEMARRAGE : $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host "Journal complet : $logFile" -ForegroundColor Yellow
+    Write-Host ""
+    Read-Host "Appuie sur Entrée pour fermer cette fenêtre"
 }
 finally {
-    Pop-Location
+    try { Stop-Transcript | Out-Null } catch {}
 }
